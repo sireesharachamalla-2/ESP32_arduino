@@ -1,0 +1,54 @@
+#include "BluetoothSerial.h"
+
+BluetoothSerial SerialBT; 
+
+#define trigPin 5
+#define echoPin 18
+
+long duration;
+int distance;
+bool objectPresent = false; 
+int threshold = 20; 
+
+void setup() {
+  Serial.begin(115200);
+  SerialBT.begin("ESP32-Distance");  // Bluetooth device name
+  Serial.println("Bluetooth started. Pair with 'ESP32-Distance'");
+
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+}
+
+void loop() {
+  // Send ultrasonic pulse
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  
+  duration = pulseIn(echoPin, HIGH);
+  distance = duration * 0.0343 / 2; // Convert to cm
+
+
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.println(" cm");
+
+  
+  if (distance > 0 && distance < threshold && !objectPresent) {
+    objectPresent = true;
+    SerialBT.print("Object entered at ");
+    SerialBT.print(distance);
+    SerialBT.println(" cm");
+    Serial.println("Object entered");
+  }
+  else if ((distance >= threshold || distance == 0) && objectPresent) {
+    objectPresent = false;
+    SerialBT.println("Object exited");
+    Serial.println(" Object exited");
+  }
+
+  delay(500);
+}
