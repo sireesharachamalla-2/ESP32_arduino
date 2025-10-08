@@ -1,0 +1,81 @@
+#include <SPI.h>
+#include <SD.h>
+
+#define TRIG_PIN 18
+#define ECHO_PIN 19
+#define SD_CS     5
+
+File dataFile;
+
+long duration;
+float distance;
+bool objectDetected = false;     
+float threshold = 20.0;          
+
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+
+  Serial.println("Initializing SD card");
+  if (!SD.begin(SD_CS)) {
+    Serial.println("SD card initialization failed!");
+    while (1);
+  }
+  Serial.println("SD card initialized successfully!");
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  dataFile = SD.open("log.txt", FILE_APPEND);
+  if (dataFile) {
+    dataFile.println("log file opened ");
+    dataFile.close();
+  }
+}
+
+void loop() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  duration = pulseIn(ECHO_PIN, HIGH, 30000); 
+  if (duration == 0) {
+    Serial.println("No echo ");
+    delay(1000);
+    return;
+  }
+  distance = duration * 0.034 / 2;
+
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.println(" cm");
+
+  if (distance < threshold && !objectDetected) {
+    objectDetected = true;
+    logEvent("Object ENTERED", distance);
+    Serial.println("Object ENTERED");
+  }
+  else if (distance >= threshold && objectDetected) {
+    objectDetected = false;
+    logEvent("Object EXITED", distance);
+    Serial.println("Object EXITED");
+  }
+
+  delay(500); 
+}
+
+void logEvent(const char *event, float dist) {
+  dataFile = SD.open("/log.txt", FILE_APPEND);
+  if (dataFile) {
+    dataFile.print(event);
+    dataFile.print(" at distance: ");
+    dataFile.print(dist);
+    dataFile.print(" cm  Time: ");
+    dataFile.print(millis());
+    dataFile.println(" ms");
+    dataFile.close();
+  } else {
+    Serial.println("Error");
+  }
+}

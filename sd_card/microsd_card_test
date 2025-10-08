@@ -1,0 +1,22 @@
+#include <SPI.h>
+#include <SD.h>
+ 
+#define SD_CS 5 
+ 
+void setup() {
+  Serial.begin(9600);
+  delay(500);
+ 
+  Serial.println("Initializing SD card...");
+  if (!SD.begin(SD_CS)) {
+    Serial.println("SD card initialization failed!");
+    //while(1);
+    return;
+  }
+  Serial.println("SD card initialization completedd.");
+}
+ 
+void loop() {
+  
+  Serial.print("hi ");
+}
