@@ -1,0 +1,16 @@
+#include <SPI.h>
+#include <SPIFlash.h>
+
+#define FLASH_CS 5
+SPIFlash flash(FLASH_CS);
+
+void setup() {
+  Serial.begin(115200);
+  if (flash.initialize()) {
+    Serial.println("Flash memory detected!");
+  } else {
+    Serial.println("Flash failed!");
+  }
+}
+
+void loop() {}

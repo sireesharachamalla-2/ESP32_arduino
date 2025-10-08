@@ -1,0 +1,147 @@
+#include <SPI.h>
+#define TRIG_PIN 14
+#define ECHO_PIN 27
+
+#define CS_FLASH 5
+#define MOSI_PIN 23
+#define MISO_PIN 19
+#define SCK_PIN  18
+#define CMD_READ_ID        0x9F
+#define CMD_WRITE_ENABLE   0x06
+#define CMD_PAGE_PROGRAM   0x02
+#define CMD_READ_DATA      0x03
+#define CMD_SECTOR_ERASE   0x20
+SPIClass spi(VSPI);
+uint32_t flashAddr = 0x000000;   
+bool objectPresent = false;      
+const float THRESHOLD = 15.0;    
+void flashSelect()  
+ { 
+  digitalWrite(CS_FLASH, LOW);
+ }
+void flashDeselect() 
+{
+   digitalWrite(CS_FLASH, HIGH);
+}
+
+void writeEnable() {
+  flashSelect();
+  spi.transfer(CMD_WRITE_ENABLE);
+  flashDeselect();
+}
+
+void readFlashID() {
+  flashSelect();
+  spi.transfer(CMD_READ_ID);
+  uint8_t mfg = spi.transfer(0x00);
+  uint8_t type = spi.transfer(0x00);
+  uint8_t cap  = spi.transfer(0x00);
+  flashDeselect();
+  Serial.print("Flash ID: ");
+  Serial.print(mfg, HEX); Serial.print(" ");
+  Serial.print(type, HEX); Serial.print(" ");
+  Serial.println(cap, HEX);
+}
+
+void eraseSector(int addr) {
+  writeEnable();
+  flashSelect();
+  spi.transfer(CMD_SECTOR_ERASE);
+  spi.transfer((addr >> 16) & 0xFF);
+  spi.transfer((addr >> 8) & 0xFF);
+  spi.transfer(addr & 0xFF);
+  flashDeselect();
+  delay(4000);
+}
+
+void pageProgram(int addr, const uint8_t *data, uint16_t len) {
+  writeEnable();
+  flashSelect();
+  spi.transfer(CMD_PAGE_PROGRAM);
+  spi.transfer((addr >> 16) & 0xFF);
+  spi.transfer((addr >> 8) & 0xFF);
+  spi.transfer(addr & 0xFF);
+  for (uint16_t i = 0; i < len; i++)
+    spi.transfer(data[i]);
+  flashDeselect();
+  delay(10);
+}
+
+void readData(uint32_t addr, uint8_t *buf, uint16_t len) {
+  flashSelect();
+  spi.transfer(CMD_READ_DATA);
+  spi.transfer((addr >> 16) & 0xFF);
+  spi.transfer((addr >> 8) & 0xFF);
+  spi.transfer(addr & 0xFF);
+  for (uint16_t i = 0; i < len; i++)
+    buf[i] = spi.transfer(0x00);
+  flashDeselect();
+}
+
+float getDistance() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+  if (duration == 0) return -1;
+  return duration * 0.034 / 2;
+}
+
+
+void logEvent(const char *status, float distance) {
+  char logEntry[32];
+  snprintf(logEntry, sizeof(logEntry), "%s %.2f cm\n", status, distance);
+  uint16_t len = strlen(logEntry);
+
+  pageProgram(flashAddr, (uint8_t*)logEntry, len);
+  flashAddr += len;
+
+  Serial.print("Logged: ");
+  Serial.print(logEntry);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(CS_FLASH, OUTPUT);
+  digitalWrite(CS_FLASH, HIGH);
+
+  spi.begin(SCK_PIN, MISO_PIN, MOSI_PIN, CS_FLASH);
+  spi.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+
+  Serial.println("\nInitializing flash");
+  readFlashID();
+
+  eraseSector(0x000000);
+  Serial.println("Sector erased\n");
+}
+
+void loop() {
+  float distance = getDistance();
+  if (distance < 0) {
+    Serial.println("No object ");
+    delay(1000);
+    return;
+  }
+
+  Serial.print("Distance: ");
+  Serial.print(distance);
+  Serial.println(" cm");
+
+  if (!objectPresent && distance <= THRESHOLD) {
+    objectPresent = true;
+    Serial.println("Object Entered!");
+    logEvent("Object Entered", distance);
+  }
+  else if (objectPresent && distance > THRESHOLD) {
+    objectPresent = false;
+    Serial.println("Exited");
+    logEvent("Object Exited", distance);
+  }
+
+  delay(1000);
+}
