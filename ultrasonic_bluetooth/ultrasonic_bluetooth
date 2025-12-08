@@ -1,5 +1,4 @@
 #include "BluetoothSerial.h"
-
 BluetoothSerial SerialBT; 
 
 #define trigPin 5
